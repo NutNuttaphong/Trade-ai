@@ -38,6 +38,16 @@ export const useWebSockets = () => {
   return context;
 };
 
+// Fallback display names when live ticks arrive before /api/stocks responds
+const FALLBACK_STOCK_NAMES: Record<string, string> = {
+  AAPL: 'Apple Inc.',
+  GOOGL: 'Alphabet Inc.',
+  MSFT: 'Microsoft Corp.',
+  TSLA: 'Tesla Inc.',
+  AMZN: 'Amazon.com Inc.',
+  NVDA: 'NVIDIA Corp.',
+};
+
 // --- COMBINED PROVIDER ---
 export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -47,6 +57,11 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
   const [lastTradeTimestamp, setLastTradeTimestamp] = useState<number>(Date.now());
 
   const wsRef = useRef<WebSocket | null>(null);
+  const userRef = useRef<User | null>(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // --- Auth Functions ---
   const refreshUser = useCallback(async () => {
@@ -81,15 +96,13 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     try {
       await apiClient.post('/auth/logout', {});
-    } catch (e) {
+    } catch {
       // Ignore auth logout errors if token expired
     }
     setUser(null);
+    setNotifications([]);
     localStorage.removeItem('trade_token');
     localStorage.removeItem('trade_user');
-    if (wsRef.current) {
-      wsRef.current.close();
-    }
   };
 
   // Check auth on startup
@@ -124,30 +137,30 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  // Authenticated users fetch the full catalog over REST; guests receive live stock snapshots via public WebSocket ticks.
   useEffect(() => {
     if (user) {
       fetchStocks();
     }
   }, [user, fetchStocks]);
 
-  // WebSocket lifecycle
+  // WebSocket lifecycle (active for both guest preview and authenticated sessions)
   useEffect(() => {
-    if (!user) {
-      if (wsRef.current) {
-        wsRef.current.close();
-      }
-      return;
-    }
-
     let socket: WebSocket;
     let reconnectTimeout: number;
+    let isDisposed = false;
 
     const connect = () => {
+      if (isDisposed) return;
       console.log('Connecting to WebSockets...');
       socket = new WebSocket(WEBSOCKET_URL);
       wsRef.current = socket;
 
       socket.onopen = () => {
+        if (isDisposed) {
+          socket.close();
+          return;
+        }
         console.log('WebSocket connected successfully');
       };
 
@@ -156,9 +169,18 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
           const payload = JSON.parse(event.data);
           
           if (payload.type === 'TICK') {
-            // Update stocks list in state
+            // Update stocks list in state (or seed from live ticks if initial HTTP fetch was unavailable)
             const tickedStocks: Array<{ symbol: string; price: number; changePercent: number }> = payload.data;
             setStocks(prevStocks => {
+              if (prevStocks.length === 0) {
+                return tickedStocks.map((tick, index) => ({
+                  id: index + 1,
+                  symbol: tick.symbol,
+                  name: FALLBACK_STOCK_NAMES[tick.symbol] || tick.symbol,
+                  currentPrice: tick.price,
+                  changePercent: tick.changePercent,
+                }));
+              }
               return prevStocks.map(stock => {
                 const tick = tickedStocks.find(t => t.symbol === stock.symbol);
                 if (tick) {
@@ -172,8 +194,9 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
               });
             });
           } else if (payload.type === 'NOTIFICATION') {
-            // Only show notification if it is meant for this user
-            if (payload.userId === user.id) {
+            // Only show notification if it is meant for the currently logged-in user
+            const currentUser = userRef.current;
+            if (currentUser && payload.userId === currentUser.id) {
               addNotification(payload.message);
               setLastTradeTimestamp(Date.now());
               // Trigger a user balance update since a trade was executed
@@ -186,11 +209,13 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       socket.onclose = () => {
+        if (isDisposed) return;
         console.log('WebSocket disconnected. Retrying in 3 seconds...');
         reconnectTimeout = window.setTimeout(connect, 3000);
       };
 
       socket.onerror = (err) => {
+        if (isDisposed) return;
         console.error('WebSocket error occurred', err);
         socket.close();
       };
@@ -199,12 +224,13 @@ export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children
     connect();
 
     return () => {
-      if (socket) {
+      isDisposed = true;
+      if (socket && socket.readyState === WebSocket.OPEN) {
         socket.close();
       }
       clearTimeout(reconnectTimeout);
     };
-  }, [user, addNotification, refreshUser]);
+  }, [addNotification, refreshUser]);
 
   const triggerTradeSync = useCallback(() => {
     setLastTradeTimestamp(Date.now());

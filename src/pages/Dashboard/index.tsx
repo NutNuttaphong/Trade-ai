@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth, useWebSockets } from '../../app/providers';
 import { RealTimeChart } from '../../components/chart/RealTimeChart';
 import { apiClient } from '../../services/api/client';
@@ -10,7 +11,8 @@ import {
   Briefcase, 
   AlertCircle, 
   CheckCircle2, 
-  ArrowUpRight 
+  ArrowUpRight,
+  LogIn
 } from 'lucide-react';
 
 export const Dashboard: React.FC = () => {
@@ -45,8 +47,12 @@ export const Dashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user) {
+      setPortfolio([]);
+      return;
+    }
     fetchPortfolio();
-  }, [lastTradeTimestamp]);
+  }, [user, lastTradeTimestamp]);
 
   // Calculate live portfolio market value
   const livePortfolioValue = useMemo(() => {
@@ -59,6 +65,13 @@ export const Dashboard: React.FC = () => {
 
   // Handle Quick Trade Executions
   const handleQuickTrade = async (type: 'BUY' | 'SELL') => {
+    if (!user) {
+      setStatus({
+        type: 'error',
+        message: 'กรุณาเข้าสู่ระบบก่อนส่งคำสั่งซื้อขาย'
+      });
+      return;
+    }
     if (quantity <= 0) return;
     setLoading(true);
     setStatus(null);
@@ -114,11 +127,13 @@ export const Dashboard: React.FC = () => {
           </div>
           <div className="text-xs text-slate-400 uppercase font-semibold tracking-wider">เงินสดคงเหลือ</div>
           <div className="text-2xl font-bold text-slate-100 mt-2">
-            ${user?.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {user
+              ? `$${user.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : '—'}
           </div>
           <div className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
             <CheckCircle2 className="h-3 w-3 text-emerald-500" />
-            <span>พร้อมสั่งซื้อหุ้นและตั้งค่าระบบออโต้</span>
+            <span>{user ? 'พร้อมสั่งซื้อหุ้นและตั้งค่าระบบออโต้' : 'เข้าสู่ระบบเพื่อดูยอดเงินและเริ่มซื้อขาย'}</span>
           </div>
         </div>
 
@@ -129,10 +144,12 @@ export const Dashboard: React.FC = () => {
           </div>
           <div className="text-xs text-slate-400 uppercase font-semibold tracking-wider">มูลค่าหุ้นในพอร์ต (เรียลไทม์)</div>
           <div className="text-2xl font-bold text-emerald-400 glow-green mt-2">
-            ${livePortfolioValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {user
+              ? `$${livePortfolioValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : '—'}
           </div>
           <div className="text-xs text-slate-500 mt-1.5">
-            ถือครองหุ้นทั้งหมด {portfolio.length} รายการ
+            {user ? `ถือครองหุ้นทั้งหมด ${portfolio.length} รายการ` : 'เข้าสู่ระบบเพื่อดูพอร์ตการลงทุนของคุณ'}
           </div>
         </div>
 
@@ -143,12 +160,20 @@ export const Dashboard: React.FC = () => {
           </div>
           <div className="text-xs text-slate-400 uppercase font-semibold tracking-wider">มูลค่าสินทรัพย์สุทธิ (Net Worth)</div>
           <div className="text-2xl font-bold text-cyan-400 glow-cyan mt-2">
-            ${((user?.balance || 0) + livePortfolioValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {user
+              ? `$${(user.balance + livePortfolioValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : '—'}
           </div>
           <div className="text-xs text-slate-400 mt-1.5 flex items-center gap-1">
-            <span>Cash ({Math.round(((user?.balance || 0) / ((user?.balance || 0) + livePortfolioValue || 1)) * 100)}%)</span>
-            <span className="text-slate-600">•</span>
-            <span>Stocks ({Math.round((livePortfolioValue / ((user?.balance || 0) + livePortfolioValue || 1)) * 100)}%)</span>
+            {user ? (
+              <>
+                <span>Cash ({Math.round((user.balance / (user.balance + livePortfolioValue || 1)) * 100)}%)</span>
+                <span className="text-slate-600">•</span>
+                <span>Stocks ({Math.round((livePortfolioValue / (user.balance + livePortfolioValue || 1)) * 100)}%)</span>
+              </>
+            ) : (
+              <span className="text-slate-500">โหมดดูตัวอย่างตลาดแบบเรียลไทม์</span>
+            )}
           </div>
         </div>
       </div>
@@ -273,20 +298,32 @@ export const Dashboard: React.FC = () => {
             </div>
 
             <div className="flex gap-4 w-full md:w-auto">
-              <button
-                onClick={() => handleQuickTrade('BUY')}
-                disabled={loading || !activeStock}
-                className="flex-1 md:flex-none px-6 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors disabled:bg-slate-800 disabled:text-slate-500"
-              >
-                ซื้อ (Buy Stock)
-              </button>
-              <button
-                onClick={() => handleQuickTrade('SELL')}
-                disabled={loading || !activeStock}
-                className="flex-1 md:flex-none px-6 py-2.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-bold text-sm transition-colors disabled:bg-slate-800 disabled:text-slate-500"
-              >
-                ขาย (Sell Stock)
-              </button>
+              {user ? (
+                <>
+                  <button
+                    onClick={() => handleQuickTrade('BUY')}
+                    disabled={loading || !activeStock}
+                    className="flex-1 md:flex-none px-6 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors disabled:bg-slate-800 disabled:text-slate-500"
+                  >
+                    ซื้อ (Buy Stock)
+                  </button>
+                  <button
+                    onClick={() => handleQuickTrade('SELL')}
+                    disabled={loading || !activeStock}
+                    className="flex-1 md:flex-none px-6 py-2.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-bold text-sm transition-colors disabled:bg-slate-800 disabled:text-slate-500"
+                  >
+                    ขาย (Sell Stock)
+                  </button>
+                </>
+              ) : (
+                <Link
+                  to="/login"
+                  className="flex flex-1 md:flex-none items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition-colors shadow-lg shadow-cyan-500/20"
+                >
+                  <LogIn className="h-4 w-4" />
+                  เข้าสู่ระบบเพื่อซื้อขาย
+                </Link>
+              )}
             </div>
           </div>
         </div>

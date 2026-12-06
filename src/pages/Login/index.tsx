@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers';
-import { KeyRound, User as UserIcon, Lock, LogIn, AlertCircle } from 'lucide-react';
+import { KeyRound, User as UserIcon, Lock, LogIn, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export const Login: React.FC = () => {
   const { login } = useAuth();
@@ -100,6 +100,16 @@ export const Login: React.FC = () => {
           {isSubmitting ? 'กำลังตรวจสอบสิทธิ์...' : 'เข้าสู่ระบบ'}
         </button>
       </form>
+
+      <div className="mt-5 text-center">
+        <Link
+          to="/dashboard"
+          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-400 transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          กลับหน้าแรกเพื่อดูภาพรวมตลาด
+        </Link>
+      </div>
 
     </div>
   );

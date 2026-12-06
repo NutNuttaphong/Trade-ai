@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Outlet, Navigate, Link, useLocation } from 'react-router-dom';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth, useWebSockets } from '../app/providers';
 import { 
   TrendingUp, 
@@ -7,7 +7,9 @@ import {
   PieChart, 
   ArrowLeftRight, 
   ShieldAlert, 
+  LogIn,
   LogOut, 
+  User as UserIcon,
   Bell, 
   X
 } from 'lucide-react';
@@ -30,17 +32,14 @@ export const MainLayout: React.FC = () => {
     );
   }
 
-  // Redirect to login if not authenticated
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
   const navLinks = [
-    { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['USER', 'ADMIN'] },
-    { name: 'Portfolio', path: '/portfolio', icon: PieChart, roles: ['USER', 'ADMIN'] },
-    { name: 'Trading', path: '/trading', icon: ArrowLeftRight, roles: ['USER', 'ADMIN'] },
-    { name: 'Admin Panel', path: '/admin', icon: ShieldAlert, roles: ['ADMIN'] },
+    { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['USER', 'ADMIN'], public: true },
+    { name: 'Portfolio', path: '/portfolio', icon: PieChart, roles: ['USER', 'ADMIN'], public: true },
+    { name: 'Trading', path: '/trading', icon: ArrowLeftRight, roles: ['USER', 'ADMIN'], public: true },
+    { name: 'Admin Panel', path: '/admin', icon: ShieldAlert, roles: ['ADMIN'], public: false },
   ];
+
+  const visibleNavLinks = navLinks.filter(link => (user ? link.roles.includes(user.role) : link.public));
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-slate-100 overflow-x-hidden">
@@ -56,33 +55,55 @@ export const MainLayout: React.FC = () => {
 
         {/* User profile */}
         <div className="border-b border-slate-900 p-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-cyan-500 to-emerald-500 font-bold text-slate-950">
-              {user.username.substring(0, 2).toUpperCase()}
-            </div>
-            <div>
-              <div className="font-semibold text-slate-200">{user.username}</div>
-              <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                user.role === 'ADMIN' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
-              }`}>
-                {user.role}
-              </span>
-            </div>
-          </div>
+          {user ? (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-cyan-500 to-emerald-500 font-bold text-slate-950">
+                  {user.username.substring(0, 2).toUpperCase()}
+                </div>
+                <div>
+                  <div className="font-semibold text-slate-200">{user.username}</div>
+                  <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    user.role === 'ADMIN' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                  }`}>
+                    {user.role}
+                  </span>
+                </div>
+              </div>
 
-          <div className="mt-4 rounded-lg bg-slate-900/50 p-3 border border-slate-800/40">
-            <div className="text-xs text-slate-400">ยอดเงินคงเหลือ</div>
-            <div className="text-lg font-bold text-emerald-400 glow-green">
-              ${user.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
+              <div className="mt-4 rounded-lg bg-slate-900/50 p-3 border border-slate-800/40">
+                <div className="text-xs text-slate-400">ยอดเงินคงเหลือ</div>
+                <div className="text-lg font-bold text-emerald-400 glow-green">
+                  ${user.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-800 text-cyan-400 border border-slate-700">
+                  <UserIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="font-semibold text-slate-200">ผู้เยี่ยมชม</div>
+                  <span className="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                    GUEST PREVIEW
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-lg bg-slate-900/50 p-3 border border-slate-800/40">
+                <div className="text-xs text-slate-400 leading-relaxed">
+                  กำลังดูภาพรวมตลาดแบบเรียลไทม์ เข้าสู่ระบบเพื่อเริ่มซื้อขายและดูพอร์ตของคุณ
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Nav list */}
         <nav className="flex-1 space-y-1 p-4">
-          {navLinks
-            .filter(link => link.roles.includes(user.role))
-            .map(link => {
+          {visibleNavLinks.map(link => {
               const Icon = link.icon;
               const isActive = location.pathname === link.path;
               return (
@@ -104,13 +125,23 @@ export const MainLayout: React.FC = () => {
 
         {/* Sidebar Footer */}
         <div className="border-t border-slate-900 p-4">
-          <button
-            onClick={logout}
-            className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-rose-400 hover:bg-rose-500/10 transition-all"
-          >
-            <LogOut className="h-5 w-5 text-rose-400" />
-            ออกจากระบบ
-          </button>
+          {user ? (
+            <button
+              onClick={logout}
+              className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-rose-400 hover:bg-rose-500/10 transition-all"
+            >
+              <LogOut className="h-5 w-5 text-rose-400" />
+              ออกจากระบบ
+            </button>
+          ) : (
+            <Link
+              to="/login"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 px-4 py-3 text-sm font-bold text-slate-950 transition-colors shadow-lg shadow-cyan-500/20"
+            >
+              <LogIn className="h-5 w-5" />
+              เข้าสู่ระบบ
+            </Link>
+          )}
         </div>
       </aside>
 
@@ -136,72 +167,84 @@ export const MainLayout: React.FC = () => {
 
           {/* Right Header Navigation */}
           <div className="flex items-center gap-4">
-            {/* Balance in Header (Mobile) */}
-            <div className="md:hidden text-right">
-              <div className="text-[10px] text-slate-400">Balance</div>
-              <div className="text-sm font-bold text-emerald-400">
-                ${user.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-            </div>
-
-            {/* Notification Bell */}
-            <div className="relative">
-              <button
-                onClick={() => setShowNotifications(!showNotifications)}
-                className="relative rounded-lg p-2 text-slate-400 hover:bg-slate-900 hover:text-slate-200"
-              >
-                <Bell className="h-5 w-5" />
-                {notifications.length > 0 && (
-                  <span className="absolute right-1 top-1 flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                  </span>
-                )}
-              </button>
-
-              {/* Notification Dropdown */}
-              {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-800 bg-slate-900/95 p-4 shadow-xl backdrop-blur-md">
-                  <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
-                    <span className="font-semibold text-sm">การแจ้งเตือนอัตโนมัติ</span>
-                    <button
-                      onClick={() => setShowNotifications(false)}
-                      className="text-slate-400 hover:text-slate-200"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="max-h-60 overflow-y-auto space-y-2">
-                    {notifications.length === 0 ? (
-                      <div className="py-4 text-center text-xs text-slate-500">ไม่มีแจ้งเตือนใหม่</div>
-                    ) : (
-                      notifications.map(n => (
-                        <div key={n.id} className="relative rounded-lg bg-slate-950 p-2.5 border border-slate-800/80 text-xs">
-                          <button
-                            onClick={() => removeNotification(n.id)}
-                            className="absolute right-1 top-1 text-slate-500 hover:text-slate-300"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                          <p className="pr-4 text-slate-300">{n.message}</p>
-                          <span className="mt-1 block text-[9px] text-slate-500">
-                            {n.timestamp.toLocaleTimeString()}
-                          </span>
-                        </div>
-                      ))
-                    )}
+            {user ? (
+              <>
+                {/* Balance in Header (Mobile) */}
+                <div className="md:hidden text-right">
+                  <div className="text-[10px] text-slate-400">Balance</div>
+                  <div className="text-sm font-bold text-emerald-400">
+                    ${user.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* Mobile Logout (Nav bar) */}
-            <button
-              onClick={logout}
-              className="rounded-lg p-2 text-rose-400 hover:bg-rose-500/10 md:hidden"
-            >
-              <LogOut className="h-5 w-5" />
-            </button>
+                {/* Notification Bell */}
+                <div className="relative">
+                  <button
+                    onClick={() => setShowNotifications(!showNotifications)}
+                    className="relative rounded-lg p-2 text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                  >
+                    <Bell className="h-5 w-5" />
+                    {notifications.length > 0 && (
+                      <span className="absolute right-1 top-1 flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Notification Dropdown */}
+                  {showNotifications && (
+                    <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-800 bg-slate-900/95 p-4 shadow-xl backdrop-blur-md">
+                      <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
+                        <span className="font-semibold text-sm">การแจ้งเตือนอัตโนมัติ</span>
+                        <button
+                          onClick={() => setShowNotifications(false)}
+                          className="text-slate-400 hover:text-slate-200"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="max-h-60 overflow-y-auto space-y-2">
+                        {notifications.length === 0 ? (
+                          <div className="py-4 text-center text-xs text-slate-500">ไม่มีแจ้งเตือนใหม่</div>
+                        ) : (
+                          notifications.map(n => (
+                            <div key={n.id} className="relative rounded-lg bg-slate-950 p-2.5 border border-slate-800/80 text-xs">
+                              <button
+                                onClick={() => removeNotification(n.id)}
+                                className="absolute right-1 top-1 text-slate-500 hover:text-slate-300"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                              <p className="pr-4 text-slate-300">{n.message}</p>
+                              <span className="mt-1 block text-[9px] text-slate-500">
+                                {n.timestamp.toLocaleTimeString()}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Mobile Logout (Nav bar) */}
+                <button
+                  onClick={logout}
+                  className="rounded-lg p-2 text-rose-400 hover:bg-rose-500/10 md:hidden"
+                >
+                  <LogOut className="h-5 w-5" />
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="flex items-center gap-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 px-4 py-2 text-xs md:text-sm font-bold text-slate-950 transition-colors shadow-lg shadow-cyan-500/20"
+              >
+                <LogIn className="h-4 w-4" />
+                เข้าสู่ระบบ
+              </Link>
+            )}
           </div>
         </header>
 
@@ -213,9 +256,7 @@ export const MainLayout: React.FC = () => {
 
       {/* Mobile Bottom Navigation Bar (Visible only on < md screens) */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-slate-800 bg-slate-950/90 backdrop-blur-lg px-2 md:hidden">
-        {navLinks
-          .filter(link => link.roles.includes(user.role))
-          .map(link => {
+        {visibleNavLinks.map(link => {
             const Icon = link.icon;
             const isActive = location.pathname === link.path;
             return (

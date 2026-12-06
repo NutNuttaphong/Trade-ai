@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth, useWebSockets } from '../../app/providers';
 import { apiClient } from '../../services/api/client';
 import { AutoTradeRule } from '../../types';
@@ -9,11 +10,12 @@ import {
   CheckCircle, 
   AlertTriangle, 
   Plus, 
-  Clock 
+  Clock,
+  LogIn
 } from 'lucide-react';
 
 export const Trading: React.FC = () => {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { stocks, lastTradeTimestamp, triggerTradeSync } = useWebSockets();
   
   // Rules State
@@ -45,8 +47,12 @@ export const Trading: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user) {
+      setRules([]);
+      return;
+    }
     fetchRules();
-  }, [lastTradeTimestamp]);
+  }, [user, lastTradeTimestamp]);
 
   // Update form inputs when selected stocks change to provide sensible defaults
   useEffect(() => {
@@ -60,6 +66,13 @@ export const Trading: React.FC = () => {
   // Execute standard instant market order
   const handleMarketOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      setStatusMessage({
+        type: 'error',
+        message: 'กรุณาเข้าสู่ระบบก่อนส่งคำสั่งซื้อขาย'
+      });
+      return;
+    }
     if (tradeQty <= 0) return;
     setLoading(true);
     setStatusMessage(null);
@@ -92,6 +105,13 @@ export const Trading: React.FC = () => {
   // Submit and create a new auto-trade rule
   const handleCreateAutoRule = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      setStatusMessage({
+        type: 'error',
+        message: 'กรุณาเข้าสู่ระบบก่อนตั้งค่าคำสั่งซื้อขายอัตโนมัติ'
+      });
+      return;
+    }
     if (autoQty <= 0 || autoTriggerPrice <= 0) return;
     setLoading(true);
     setStatusMessage(null);
@@ -149,6 +169,21 @@ export const Trading: React.FC = () => {
         <h1 className="text-2xl font-bold tracking-tight text-slate-100">กระดานซื้อขายและบอทออโต้ (Trading Panel)</h1>
         <p className="text-sm text-slate-400">ส่งคำสั่งตลาดทันที หรือตั้งค่าระดับราคาสั่งซื้อขายแบบอัตโนมัติผ่านเซิร์ฟเวอร์หลังบ้าน</p>
       </div>
+
+      {!user && (
+        <div className="glassmorphism rounded-xl p-4 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-xs sm:text-sm text-slate-300">
+            คุณกำลังดูตัวอย่างกระดานซื้อขายและระบบ Auto-Trade กรุณาเข้าสู่ระบบเพื่อส่งคำสั่งซื้อขายจริง
+          </div>
+          <Link
+            to="/login"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 transition-colors shrink-0"
+          >
+            <LogIn className="h-4 w-4" />
+            เข้าสู่ระบบ
+          </Link>
+        </div>
+      )}
 
       {/* Dynamic Status Toast Notification banner */}
       {statusMessage && (

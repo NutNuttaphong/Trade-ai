@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useWebSockets } from '../../app/providers';
+import { Link } from 'react-router-dom';
+import { useAuth, useWebSockets } from '../../app/providers';
 import { apiClient } from '../../services/api/client';
 import { PortfolioItem, Transaction } from '../../types';
 import { 
@@ -7,14 +8,16 @@ import {
   ArrowUpRight, 
   ArrowDownRight, 
   History, 
-  PieChart 
+  PieChart,
+  LogIn
 } from 'lucide-react';
 
 export const Portfolio: React.FC = () => {
+  const { user } = useAuth();
   const { stocks, lastTradeTimestamp } = useWebSockets();
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(user));
 
   // Fetch initial portfolio and transactions
   const loadData = async () => {
@@ -34,8 +37,14 @@ export const Portfolio: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user) {
+      setPortfolio([]);
+      setTransactions([]);
+      setLoading(false);
+      return;
+    }
     loadData();
-  }, [lastTradeTimestamp]);
+  }, [user, lastTradeTimestamp]);
 
   // Compute live holdings metrics
   const holdingsMetrics = useMemo(() => {
@@ -103,6 +112,21 @@ export const Portfolio: React.FC = () => {
         <h1 className="text-2xl font-bold tracking-tight text-slate-100">พอร์ตการลงทุน (Portfolio)</h1>
         <p className="text-sm text-slate-400">ตรวจสอบรายละเอียดหุ้นคงคลัง กำไร/ขาดทุน และประวัติการทำธุรกรรมของคุณ</p>
       </div>
+
+      {!user && (
+        <div className="glassmorphism rounded-xl p-4 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="text-xs sm:text-sm text-slate-300">
+            คุณกำลังดูตัวอย่างหน้าพอร์ตการลงทุน กรุณาเข้าสู่ระบบเพื่อดูหุ้นที่ถือครองและประวัติธุรกรรมของคุณ
+          </div>
+          <Link
+            to="/login"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 transition-colors shrink-0"
+          >
+            <LogIn className="h-4 w-4" />
+            เข้าสู่ระบบ
+          </Link>
+        </div>
+      )}
 
       {/* Portfolio Financial Aggregates */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
